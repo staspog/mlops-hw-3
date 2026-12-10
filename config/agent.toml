@@ -1,0 +1,24 @@
+model = "GigaChat/GigaChat-4-708B-A41"
+base_url = "https://foundation-models.api.cloud.ru/v1"
+temperature = 0.5
+top_p = 0.95
+deadline_s = 75
+http_timeout_s = 35
+parallelism = 4
+llm_calls = 4
+tool_calls = 5
+retries = 1
+input_bytes = 16000
+output_tokens = 850
+plan_tokens = 280
+top_k = 4
+memory_k = 3
+chunk_chars = 580
+prompt_version = "1"
+index_version = "lsa-1"
+
+[baseline]
+rewrite_query = false
+
+[candidate]
+rewrite_query = true
