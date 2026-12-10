@@ -3,8 +3,15 @@ name = "nimbusdesk"
 version = "0.1.0"
 requires-python = ">=3.11,<3.14"
 dependencies = [
-  "fastapi>=0.118,<1", "httpx>=0.28,<0.29", "psycopg[binary]>=3.2,<4",
-  "numpy>=2,<3", "uvicorn>=0.34,<1", "python-dotenv>=1,<2",
+  "fastapi>=0.118,<1",
+  "httpx>=0.28,<0.29",
+  "psycopg[binary]>=3.2,<4",
+  "numpy>=2,<3",
+  "uvicorn>=0.34,<1",
+  "python-dotenv>=1,<2",
+  "langchain>=1,<2",
+  "langgraph>=1,<2",
+  "langchain-gigachat>=0.4,<1",
 ]
 
 [dependency-groups]

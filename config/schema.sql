@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS memory (
  owner text, key text, version integer NOT NULL, value text, deleted boolean NOT NULL,
  PRIMARY KEY(owner,key)
 );
+ALTER TABLE memory ADD COLUMN IF NOT EXISTS modified timestamptz NOT NULL DEFAULT now();
 CREATE TABLE IF NOT EXISTS memory_index (
  owner text, key text, version integer, embedding vector(64), PRIMARY KEY(owner,key)
 );

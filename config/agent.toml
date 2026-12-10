@@ -23,3 +23,10 @@ rewrite_query = false
 
 [candidate]
 rewrite_query = true
+
+[pricing]
+date = "2026-12-10"
+currency = "RUB"
+source = "https://cloud.ru/products/evolution-foundation-models"
+input_per_million = 0.0
+output_per_million = 0.0

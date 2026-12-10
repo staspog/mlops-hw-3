@@ -9,11 +9,13 @@ from uuid import UUID, uuid4
 
 import httpx
 import psycopg
+from anyio import CancelScope
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
+from langchain_core.language_models import BaseChatModel
 from psycopg.types.json import Jsonb
 
-from .agent import Failed, Trace, run_agent
+from .agent import CloudModel, Failed, Trace, cloud_model, run_agent
 from .common import CONFIG, Draft, Identity, Key, Row, Schema, Text, Ticket, db, dump, identity, one
 from .search import index_memory
 
@@ -40,11 +42,12 @@ def event(name: str, data: Row) -> str:
 
 def application(
     config: str,
-    provider_transport: httpx.AsyncBaseTransport | None = None,
+    provider: BaseChatModel | None = None,
     domain_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     if config not in ("baseline", "candidate"):
         raise ValueError("unknown config")
+    llm = provider or cloud_model()
     slots = asyncio.Semaphore(CONFIG["parallelism"])
 
     @asynccontextmanager
@@ -52,6 +55,8 @@ def application(
         async with db() as conn:
             await conn.execute("UPDATE requests SET state='cancelled' WHERE state='running'")
         yield
+        if isinstance(llm, CloudModel):
+            await llm.close()
 
     app = FastAPI(title="NimbusDesk", lifespan=lifespan)
     domain_url = os.getenv("DOMAIN_URL", "http://127.0.0.1:8001")
@@ -125,9 +130,9 @@ def application(
         async with db() as conn:
             row = await one(
                 conn,
-                """INSERT INTO memory VALUES (%s,%s,1,%s,false)
+                """INSERT INTO memory(owner,key,version,value,deleted) VALUES (%s,%s,1,%s,false)
                 ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value,version=memory.version+1,
-                deleted=false RETURNING key,version""",
+                deleted=false,modified=now() RETURNING key,version""",
                 (user.user_id, key, fact.value),
             )
             await index_memory(conn, user.user_id, key, row["version"], fact.value)
@@ -138,7 +143,7 @@ def application(
         async with db() as conn:
             return await one(
                 conn,
-                """UPDATE memory SET deleted=true,value=NULL,version=version+1
+                """UPDATE memory SET deleted=true,value=NULL,modified=now(),version=version+1
                 WHERE owner=%s AND key=%s AND NOT deleted RETURNING key,version""",
                 (user.user_id, key),
             )
@@ -152,6 +157,16 @@ def application(
                 "SELECT * FROM proposals WHERE id=%s AND owner=%s FOR UPDATE",
                 (proposal_id, user.user_id),
             )
+            if row["state"] == "pending":
+                await one(conn, "SELECT id FROM dialogs WHERE id=%s FOR UPDATE", (row["dialog"],))
+                busy = await (
+                    await conn.execute(
+                        "SELECT 1 FROM requests WHERE dialog=%s AND state='running'",
+                        (row["dialog"],),
+                    )
+                ).fetchone()
+                if busy:
+                    raise HTTPException(409, "Дождитесь конца ответа")
             if row["state"] == "obsolete":
                 raise HTTPException(409, "Предложение изменилось")
             await conn.execute(
@@ -276,9 +291,6 @@ def application(
                     asyncio.timeout_at(trace.start + CONFIG["deadline_s"]),
                     slots,
                     httpx.AsyncClient(
-                        transport=provider_transport, timeout=CONFIG["http_timeout_s"]
-                    ) as llm,
-                    httpx.AsyncClient(
                         base_url=domain_url,
                         transport=domain_transport,
                         timeout=CONFIG["http_timeout_s"],
@@ -294,16 +306,18 @@ def application(
                 reason = str(exc)
             except Exception as exc:
                 reason = type(exc).__name__
-            await finalize(state, reason, draft)
+            with CancelScope(shield=True):
+                await finalize(state, reason, draft)
 
         async def finalize(state: str, reason: str, draft: Draft | None) -> None:
             async with db() as conn:
                 with trace.span("persist"):
-                    if state == "completed" and draft is not None:
+                    if state == "completed":
                         await conn.execute(
                             "UPDATE proposals SET state='obsolete' WHERE dialog=%s AND state='pending'",
                             (dialog_id,),
                         )
+                    if state == "completed" and draft is not None:
                         await conn.execute(
                             "INSERT INTO proposals VALUES (%s,%s,%s,%s,'pending',NULL)",
                             (rid, dialog_id, user.user_id, Jsonb(draft.model_dump())),
@@ -337,7 +351,7 @@ def application(
             finally:
                 if not task.done():
                     task.cancel()
-                with suppress(asyncio.CancelledError):
+                with CancelScope(shield=True), suppress(asyncio.CancelledError):
                     await asyncio.shield(task)
 
         return StreamingResponse(
