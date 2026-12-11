@@ -51,3 +51,7 @@ clean:
 .PHONY: rollout
 rollout:
 	uv run --frozen python -m nimbus.rollout
+
+.PHONY: release-check
+release-check: test
+	uv run --frozen python -m nimbus.release
