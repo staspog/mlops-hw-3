@@ -18,7 +18,7 @@ up: .env
 	docker compose up -d --wait postgres
 	docker compose build chat
 	docker compose run --rm --no-deps chat python -m nimbus.admin init
-	docker compose up -d --no-build
+	docker compose up -d --no-build --wait
 
 health:
 	@curl -fsS http://127.0.0.1:8800/health | python3 -c 'import json,sys; r=json.load(sys.stdin); print(json.dumps(r,indent=2)); sys.exit(not r["ready"])'
@@ -47,3 +47,7 @@ down:
 
 clean:
 	docker compose down --volumes
+
+.PHONY: rollout
+rollout:
+	uv run --frozen python -m nimbus.rollout

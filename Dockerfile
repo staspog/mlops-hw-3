@@ -4,5 +4,8 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY uv.lock pyproject.toml ./
 RUN uv sync --frozen --no-dev
-COPY . .
+COPY nimbus nimbus
+COPY config config
+COPY prompts prompts
+COPY data/service_state.json data/knowledge.jsonl data/
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1

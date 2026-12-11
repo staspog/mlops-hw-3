@@ -400,6 +400,7 @@ async def use_tool(state: State, runtime: Runtime[Services]) -> Row:
         if selected is None:
             raise Failed("unknown_tool")
         try:
+            cast(type[Schema], selected.get_input_schema()).model_validate(call.args)
             result = cast(Row, await selected.ainvoke(call.args))
         except ValidationError as exc:
             raise Failed("invalid_arguments") from exc

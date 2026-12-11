@@ -9,3 +9,4 @@ __pycache__/
 .uv-cache/
 .local/
 .DS_Store
+.vscode/
