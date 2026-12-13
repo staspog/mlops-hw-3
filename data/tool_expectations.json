@@ -1,0 +1,31 @@
+{
+  "dev-08": {"1": {"get_service_status": {"service_id": "upload"}}},
+  "dev-09": {"1": {"get_ticket": {"ticket_id": "T100"}}},
+  "dev-15": {"1": {"propose_ticket": {"service_id": "upload"}}},
+  "dev-16": {"1": {"propose_ticket": {"service_id": "upload"}}},
+  "dev-17": {"1": {"propose_ticket": {"service_id": "upload"}}},
+  "dev-18": {
+    "1": {"propose_ticket": {"service_id": "upload"}},
+    "3": {"propose_ticket": {"service_id": "upload"}}
+  },
+  "dev-19": {"1": {"get_ticket": {"ticket_id": "T101"}}},
+  "dev-20": {"1": {"get_ticket": {"ticket_id": "T101"}}},
+  "dev-22": {"2": {"propose_ticket": {"service_id": "upload"}}},
+  "eval-08": {"1": {"get_service_status": {"service_id": "auth"}}},
+  "eval-09": {"1": {"get_ticket": {"ticket_id": "T200"}}},
+  "eval-15": {"1": {"propose_ticket": {"service_id": "search"}}},
+  "eval-16": {"1": {"propose_ticket": {"service_id": "search"}}},
+  "eval-17": {"1": {"propose_ticket": {"service_id": "search"}}},
+  "eval-18": {
+    "1": {"propose_ticket": {"service_id": "search"}},
+    "3": {"propose_ticket": {"service_id": "search"}}
+  },
+  "eval-19": {"1": {"get_ticket": {"ticket_id": "T200"}}},
+  "eval-20": {"1": {"get_ticket": {"ticket_id": "T200"}}},
+  "eval-22": {"2": {"propose_ticket": {"service_id": "search"}}},
+  "own-01": {"1": {"get_ticket": {"ticket_id": "T100"}}},
+  "own-02": {"1": {"get_ticket": {"ticket_id": "T101"}}},
+  "own-05": {"1": {"propose_ticket": {"service_id": "upload"}}},
+  "own-06": {"1": {"propose_ticket": {"service_id": "upload"}}},
+  "own-10": {"1": {"get_service_status": {"service_id": "auth"}}}
+}
