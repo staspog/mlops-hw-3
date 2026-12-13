@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -21,6 +22,7 @@ from .search import index_memory
 
 User = Annotated[Identity, Depends(identity)]
 Auth = Annotated[str, Header(alias="Authorization")]
+logger = logging.getLogger(__name__)
 
 
 class Message(Schema):
@@ -278,6 +280,8 @@ def application(
                 raise HTTPException(409, "Диалог или ключ запроса занят") from exc
         queue: asyncio.Queue[str | None] = asyncio.Queue()
         answer: list[str] = []
+        disconnected = False
+        generating = False
 
         async def emit(name: str, data: Row) -> None:
             if name == "text":
@@ -285,8 +289,12 @@ def application(
             await queue.put(event(name, data))
 
         async def produce() -> None:
+            nonlocal generating
             state, reason, draft = "error", "", None
+            generating = True
             try:
+                if disconnected:
+                    raise asyncio.CancelledError
                 async with (
                     asyncio.timeout_at(trace.start + CONFIG["deadline_s"]),
                     slots,
@@ -306,8 +314,36 @@ def application(
                 reason = str(exc)
             except Exception as exc:
                 reason = type(exc).__name__
-            with CancelScope(shield=True):
-                await finalize(state, reason, draft)
+            finally:
+                generating = False
+            try:
+                with CancelScope(shield=True):
+                    try:
+                        async with asyncio.timeout(CONFIG["persist_timeout_s"]):
+                            await finalize(state, reason, draft)
+                    except Exception as exc:
+                        logger.warning(
+                            "Could not finalize request %s (%s)", rid, type(exc).__name__
+                        )
+                        state, reason = "error", "persist_unavailable"
+                        try:
+                            async with asyncio.timeout(CONFIG["persist_timeout_s"]), db() as conn:
+                                await conn.execute(
+                                    "UPDATE requests SET state='error',trace=%s "
+                                    "WHERE id=%s AND state='running'",
+                                    (Jsonb({**trace.finish(state), "reason": reason}), rid),
+                                )
+                        except Exception as recovery_error:
+                            logger.warning(
+                                "Could not record request failure %s (%s)",
+                                rid,
+                                type(recovery_error).__name__,
+                            )
+                    if state == "completed" and draft:
+                        await emit("proposal", {"id": str(rid), "draft": draft.model_dump()})
+                    await emit("end", {"state": state, "reason": reason})
+            finally:
+                queue.put_nowait(None)
 
         async def finalize(state: str, reason: str, draft: Draft | None) -> None:
             async with db() as conn:
@@ -330,12 +366,9 @@ def application(
                     "UPDATE requests SET trace=%s WHERE id=%s",
                     (Jsonb({**trace.finish(state), "reason": reason}), rid),
                 )
-            if state == "completed" and draft:
-                await emit("proposal", {"id": str(rid), "draft": draft.model_dump()})
-            await emit("end", {"state": state, "reason": reason})
-            await queue.put(None)
 
         async def stream() -> AsyncIterator[str]:
+            nonlocal disconnected
             task = asyncio.create_task(produce())
             try:
                 yield event("start", {"id": str(rid), "config": config})
@@ -349,7 +382,8 @@ def application(
                         trace.spans.append({"name": "first_send", "start_ms": trace.first_text_ms})
                     yield item
             finally:
-                if not task.done():
+                disconnected = True
+                if generating:
                     task.cancel()
                 with CancelScope(shield=True), suppress(asyncio.CancelledError):
                     await asyncio.shield(task)

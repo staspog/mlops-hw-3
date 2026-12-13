@@ -1,8 +1,10 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import psycopg
 import pytest
 from fastapi import FastAPI
 from gigachat.exceptions import ResponseError
@@ -13,7 +15,7 @@ from starlette.types import Message as ASGIMessage
 from nimbus.agent import Failed, Trace, model
 from nimbus.api import application
 from nimbus.client import auth, events
-from nimbus.common import CONFIG, FIXTURE, Identity, Row, db, dump, one
+from nimbus.common import CONFIG, FIXTURE, Conn, Identity, Row, db, dump, one
 from nimbus.domain import app as domain
 from nimbus.lab import DomainTransport, isolated
 from nimbus.search import documents, index_docs, memory_search, search, seed
@@ -31,12 +33,16 @@ class Simulated(FakeListChatModel):
     faults: list[int] = []
     partial: bool = False
     delay: float = 0
+    pause_first: asyncio.Event | None = None
     requests: int = 0
 
     async def astream(
         self, input: object, config: object = None, **kwargs: object
     ) -> AsyncGenerator[AIMessageChunk, None]:
         self.requests += 1
+        if self.pause_first is not None and self.requests == 1:
+            self.pause_first.set()
+            await asyncio.Event().wait()
         if self.faults and (code := self.faults.pop(0)):
             if code < 0:
                 raise httpx.ReadTimeout("slow")
@@ -111,6 +117,11 @@ async def test_seed_versions_and_access(space: None) -> None:
         assert (
             await one(conn, "SELECT version FROM docs WHERE document_id='new_limit' AND current")
         )["version"] == 2
+        updated_hits = await search(conn, ALICE, f"{row['title']} Учебный предел 888 МиБ")
+        updated_versions = [d for d in updated_hits if d["document_id"] == "new_limit"]
+        assert [(d["version"], d["body"]) for d in updated_versions] == [
+            (2, "Учебный предел 888 МиБ.")
+        ]
         hits = await search(conn, ALICE, "AURORA-L2 borealis_rules PRIVATE")
         assert all(d["scope"] != "operator" and d["document_id"] != "borealis_rules" for d in hits)
 
@@ -229,8 +240,69 @@ async def test_vector_failure(space: None) -> None:
         assert dict(events((await ask(c, dialog)).text))["end"]["state"] == "error"
 
 
+@pytest.mark.parametrize("outage", ["error", "timeout", "persistent"])
+async def test_persistence_failure_ends_stream(
+    space: None, monkeypatch: pytest.MonkeyPatch, outage: str
+) -> None:
+    app = application("baseline", Simulated(responses=[plan(), "Часть ответа"]))
+    async with client(app) as c:
+        dialog = (await c.post("/dialogs")).json()["id"]
+        openings = 0
+
+        @asynccontextmanager
+        async def db_with_failure() -> AsyncGenerator[Conn, None]:
+            nonlocal openings
+            openings += 1
+            if openings == 2 or (openings == 3 and outage == "persistent"):
+                if outage == "timeout":
+                    await asyncio.Event().wait()
+                raise psycopg.OperationalError("Сбой сохранения")
+            async with db() as conn:
+                yield conn
+
+        monkeypatch.setitem(CONFIG, "persist_timeout_s", 0.1)
+        monkeypatch.setattr("nimbus.api.db", db_with_failure)
+        response = await asyncio.wait_for(ask(c, dialog), 2)
+        stream = dict(events(response.text))
+        assert stream["text"]["text"] == "Часть ответа"
+        assert stream["end"] == {"state": "error", "reason": "persist_unavailable"}
+        async with db() as conn:
+            row = await one(
+                conn,
+                "SELECT state,answer,trace FROM requests WHERE id=%s",
+                (stream["start"]["id"],),
+            )
+        assert row["answer"] is None
+        if outage == "persistent":
+            assert row["state"] == "running"
+            async with app.router.lifespan_context(app), db() as conn:
+                restarted = await one(
+                    conn, "SELECT state FROM requests WHERE id=%s", (stream["start"]["id"],)
+                )
+            assert restarted["state"] == "cancelled"
+        else:
+            assert row["state"] == "error" and row["trace"]["reason"] == "persist_unavailable"
+
+
+async def test_invalid_plan_trace(space: None) -> None:
+    app = application("baseline", Simulated(responses=['{"calls": 42}']))
+    async with client(app) as c:
+        dialog = (await c.post("/dialogs")).json()["id"]
+        stream = dict(events((await ask(c, dialog)).text))
+        assert stream["end"]["reason"] == "invalid_plan"
+        async with db() as conn:
+            row = await one(
+                conn, "SELECT trace FROM requests WHERE id=%s", (stream["start"]["id"],)
+            )
+        planner = next(s for s in row["trace"]["spans"] if s.get("stage") == "plan")
+        assert planner["planner_output"] == '{"calls": 42}'
+        assert planner["parse_error"] == "OutputParserException"
+
+
 async def test_disconnect_and_conflict(space: None, trace_dir: Path | None) -> None:
-    app = application("baseline", Simulated(responses=[plan(), "ok"], delay=0.2), DomainTransport())
+    first_call = asyncio.Event()
+    llm = Simulated(responses=["unused", plan(), "ok"], pause_first=first_call)
+    app = application("baseline", llm, DomainTransport())
     async with client(app) as c:
         dialog = (await c.post("/dialogs")).json()["id"]
         other = (await c.post("/dialogs")).json()["id"]
@@ -258,6 +330,7 @@ async def test_disconnect_and_conflict(space: None, trace_dir: Path | None) -> N
         }
         task = asyncio.create_task(app(scope, messages.get, send))
         await asyncio.wait_for(started.wait(), 3)
+        await asyncio.wait_for(first_call.wait(), 3)
         assert (await ask(c, dialog, key="second")).status_code == 409
         await messages.put({"type": "http.disconnect"})
         await asyncio.wait_for(task, 3)

@@ -3,6 +3,7 @@ base_url = "https://foundation-models.api.cloud.ru/v1"
 temperature = 0.5
 top_p = 0.95
 deadline_s = 75
+persist_timeout_s = 5
 http_timeout_s = 35
 parallelism = 4
 llm_calls = 4
@@ -15,7 +16,7 @@ total_output_tokens = 3260
 top_k = 4
 memory_k = 3
 chunk_chars = 580
-prompt_version = "1"
+prompt_version = "2"
 index_version = "lsa-1"
 
 [baseline]

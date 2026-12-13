@@ -330,6 +330,7 @@ async def plan_actions(state: State, runtime: Runtime[Services]) -> Row:
     try:
         plan = PydanticOutputParser(pydantic_object=Plan).parse(raw)
     except OutputParserException as exc:
+        ctx.trace.spans[-1].update(parse_error=type(exc).__name__, planner_output=raw)
         raise Failed("invalid_plan") from exc
     if len(plan.calls) > CONFIG["tool_calls"]:
         raise Failed("tool_limit")
