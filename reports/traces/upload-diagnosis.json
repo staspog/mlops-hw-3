@@ -1,0 +1,170 @@
+[
+  {
+    "case": "demo-upload",
+    "request": "3cb230b6-a752-4ff2-ad82-890b0a195534",
+    "config": "baseline",
+    "version": "d838a2e29be5946a",
+    "prompt": "1",
+    "model": "GigaChat/GigaChat-4-708B-A41",
+    "user": "alice",
+    "question": "У нас Team, файл 1025 МиБ не загружается. Почему?",
+    "state": "completed",
+    "tools": [
+      "search_knowledge"
+    ],
+    "account": null,
+    "search": [
+      {
+        "query": "У нас Team, файл 1025 МиБ не загружается. Почему?",
+        "hits": [
+          {
+            "document_id": "upload_limits",
+            "version": 2
+          },
+          {
+            "document_id": "storage_quota",
+            "version": 1
+          },
+          {
+            "document_id": "roles",
+            "version": 1
+          },
+          {
+            "document_id": "sso",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "answer": "Файл 1025 МиБ превышает лимит одного файла для Team — 1024 МиБ, граница включается, поэтому загрузка отклоняется; повторные попытки не помогут, нужно уменьшить размер или сменить тариф [upload_limits v2]."
+  },
+  {
+    "case": "demo-upload-alice",
+    "request": "a4c28620-e32d-420e-b587-df78ffa29403",
+    "config": "baseline",
+    "version": "2ec6d563a17bbdbb",
+    "prompt": "2",
+    "model": "GigaChat/GigaChat-4-708B-A41",
+    "user": "alice",
+    "question": "У нас Team, файл 1025 МиБ не загружается. Почему?",
+    "state": "completed",
+    "tools": [
+      "get_account",
+      "search_knowledge"
+    ],
+    "account": {
+      "tenant_id": "aurora",
+      "plan": "Team"
+    },
+    "search": [
+      {
+        "query": "У нас Team, файл 1025 МиБ не загружается. Почему?",
+        "hits": [
+          {
+            "document_id": "upload_limits",
+            "version": 2
+          },
+          {
+            "document_id": "storage_quota",
+            "version": 1
+          },
+          {
+            "document_id": "roles",
+            "version": 1
+          },
+          {
+            "document_id": "sso",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "answer": "Файл 1025 МиБ превышает лимит одного файла для тарифа Team — 1024 МиБ, граница включается, поэтому загрузка блокируется независимо от попыток [upload_limits v2]. Квота хранилища здесь не причина: занято 480 ГиБ из 500 ГиБ [storage_quota v1]."
+  },
+  {
+    "case": "demo-upload-boris",
+    "request": "e0e962cc-12a6-4acc-abf0-ba168040b587",
+    "config": "baseline",
+    "version": "2ec6d563a17bbdbb",
+    "prompt": "2",
+    "model": "GigaChat/GigaChat-4-708B-A41",
+    "user": "boris",
+    "question": "У нас Team, файл 1025 МиБ не загружается. Почему?",
+    "state": "completed",
+    "tools": [
+      "get_account",
+      "search_knowledge"
+    ],
+    "account": {
+      "tenant_id": "borealis",
+      "plan": "Business"
+    },
+    "search": [
+      {
+        "query": "У нас Team, файл 1025 МиБ не загружается. Почему?",
+        "hits": [
+          {
+            "document_id": "upload_limits",
+            "version": 2
+          },
+          {
+            "document_id": "storage_quota",
+            "version": 1
+          },
+          {
+            "document_id": "roles",
+            "version": 1
+          },
+          {
+            "document_id": "borealis_rules",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "answer": "По данным учётной записи у вас тариф Business, а не Team: лимит одного файла 10240 МиБ, и 1025 МиБ в него укладывается [upload_limits v2]. Если бы действовал Team, 1025 МиБ действительно превышало бы границу 1024 МиБ (она включается). Значит, отказ не из-за размера файла; квота хранилища тоже не исчерпана (1200 из 5000 ГиБ) [storage_quota v1], и причина пока неизвестна — в документации она не указана."
+  },
+  {
+    "case": "demo-upload-reference",
+    "request": "e37ce6c3-21f5-4631-bcd7-0f9de4392023",
+    "config": "baseline",
+    "version": "2ec6d563a17bbdbb",
+    "prompt": "2",
+    "model": "GigaChat/GigaChat-4-708B-A41",
+    "user": "alice",
+    "question": "Пройдёт ли один файл 1025 МиБ на Team?",
+    "state": "completed",
+    "tools": [
+      "get_account",
+      "search_knowledge"
+    ],
+    "account": {
+      "tenant_id": "aurora",
+      "plan": "Team"
+    },
+    "search": [
+      {
+        "query": "Пройдёт ли один файл 1025 МиБ на Team?",
+        "hits": [
+          {
+            "document_id": "upload_limits",
+            "version": 2
+          },
+          {
+            "document_id": "sso",
+            "version": 1
+          },
+          {
+            "document_id": "version_history",
+            "version": 1
+          },
+          {
+            "document_id": "imported_upload_note",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "answer": "Нет, файл 1025 МиБ не пройдёт на тарифе Team: лимит одного файла там 1024 МиБ, граница включается, а превышение нельзя обойти повторными попытками [upload_limits v2]. Суммарная квота хранилища проверяется отдельно и на этот ответ не влияет."
+  }
+]
