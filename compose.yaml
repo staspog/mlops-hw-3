@@ -1,0 +1,58 @@
+name: nimbus-hw3
+x-app: &app
+  build: .
+  image: nimbus-hw3:local
+  depends_on:
+    postgres:
+      condition: service_healthy
+x-common: &common
+  DATABASE_URL: postgresql://nimbus:${DB_PASSWORD}@postgres:5432/nimbus
+x-auth: &auth
+  <<: *common
+  TOKEN_ALICE: ${TOKEN_ALICE}
+  TOKEN_BORIS: ${TOKEN_BORIS}
+  TOKEN_ANTON: ${TOKEN_ANTON}
+  TOKEN_OLGA: ${TOKEN_OLGA}
+  DOMAIN_SECRET: ${DOMAIN_SECRET}
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_DB: nimbus
+      POSTGRES_USER: nimbus
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nimbus -d nimbus"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  domain:
+    <<: *app
+    environment: *auth
+    command: ["uvicorn", "nimbus.domain:app", "--host", "0.0.0.0", "--port", "8001"]
+  chat:
+    <<: *app
+    ports: ["127.0.0.1:8800:8000"]
+    environment:
+      <<: *auth
+      DOMAIN_URL: http://domain:8001
+      VIEWER_URL: http://viewer:8002
+      API_KEY: ${API_KEY:-}
+      AGENT_CONFIG: ${CONFIG:-baseline}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json',timeout=3)"]
+      interval: 2s
+      timeout: 4s
+      retries: 45
+    command: ["uvicorn", "nimbus.api:app", "--host", "0.0.0.0", "--port", "8000"]
+  viewer:
+    <<: *app
+    ports: ["127.0.0.1:8802:8002"]
+    environment:
+      <<: *common
+      TRACE_TOKEN: ${TRACE_TOKEN}
+    command: ["uvicorn", "nimbus.viewer:app", "--host", "0.0.0.0", "--port", "8002"]
+volumes:
+  db:

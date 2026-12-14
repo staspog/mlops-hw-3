@@ -1,0 +1,17 @@
+{
+  "commit": "aec955cb3e930b047e6710e9530d315db6dd3641f753b7e0877fd3aab7765fa1",
+  "clean_before_start": true,
+  "initial_documents_tickets": "27|3",
+  "reseed_documents_tickets": "27|3",
+  "ready": {
+    "ready": true,
+    "config": "baseline",
+    "postgres_vector": true,
+    "domain": true,
+    "viewer": true,
+    "llm_catalog": true
+  },
+  "persisted_dialog": "fe0b4254-213b-4454-a870-16f7f7dfe57c",
+  "persisted_request": "82b71386-bbee-4a3f-b1f2-8c0b51f363f9",
+  "persisted_answer": "Тариф Team, регион eu; занято 480 из 500 GiB (данные успешного запроса аккаунта)."
+}

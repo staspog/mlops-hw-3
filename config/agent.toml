@@ -1,0 +1,33 @@
+model = "GigaChat/GigaChat-4-708B-A41"
+base_url = "https://foundation-models.api.cloud.ru/v1"
+temperature = 0.5
+top_p = 0.95
+deadline_s = 75
+persist_timeout_s = 5
+http_timeout_s = 35
+parallelism = 4
+llm_calls = 4
+tool_calls = 5
+retries = 1
+input_bytes = 16000
+output_tokens = 850
+plan_tokens = 780
+total_output_tokens = 3260
+top_k = 4
+memory_k = 3
+chunk_chars = 580
+prompt_version = "2"
+index_version = "lsa-1"
+
+[baseline]
+rewrite_query = false
+
+[candidate]
+rewrite_query = true
+
+[pricing]
+date = "2026-12-10"
+currency = "RUB"
+source = "https://cloud.ru/products/evolution-foundation-models"
+input_per_million = 0.0
+output_per_million = 0.0
